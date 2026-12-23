@@ -1,13 +1,13 @@
-# TimeProtector
 # 🔒 TimeProtector
 
 **Protect your time from the apps that waste it.**
 
-TimeProtector is an Android app that locks the social media apps *you* choose (TikTok, Instagram and others) during the times *you* set, and releases them exactly when the block ends. When you try to open a blocked app, you are sent to the home screen and shown your own reason: *"Instagram is blocked until 6:00 AM. You said: I want to sleep better."*
+TimeProtector is a mobile app, built with **React Native**, that locks the social media apps *you* choose (TikTok, Instagram and others) during the times *you* set, and releases them exactly when the block ends. When you try to open a blocked app, you are sent to the home screen and shown your own reason: *"Instagram is blocked until 6:00 AM. You said: I want to sleep better."*
 
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
-![Language](https://img.shields.io/badge/language-Kotlin-7F52FF?logo=kotlin&logoColor=white)
-![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
+![React Native](https://img.shields.io/badge/React%20Native-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Native module](https://img.shields.io/badge/native%20module-Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Min SDK](https://img.shields.io/badge/minSdk-26-blue)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -21,6 +21,7 @@ TimeProtector is an Android app that locks the social media apps *you* choose (T
 - [Why TimeProtector?](#-why-timeprotector)
 - [Features](#-features)
 - [How it works](#-how-it-works)
+- [Architecture](#-architecture)
 - [Screenshots](#-screenshots)
 - [Tech stack](#-tech-stack)
 - [Getting started](#-getting-started)
@@ -53,13 +54,14 @@ It is designed to work **offline**, **without an account**, and on **low-end pho
 
 | Feature | Status |
 |---|---|
+| Native Android blocking engine callable from React Native | 🚧 |
 | Detect which app is in the foreground | 🚧 |
 | Block a selected app and send the user to the home screen | 🚧 |
 | Personal message overlay with the user's own reason and release time | 🚧 |
 | Time ranges that cross midnight (for example 9 PM to 6 AM) | 🚧 |
 | Choose any installed app, with social media suggested first | 🔜 |
 | Different time range, days and reason for each app | 🔜 |
-| Rules saved locally and restored after a phone restart | 🔜 |
+| Rules saved on the device and restored after a phone restart | 🔜 |
 | Notification when an app is available again | 🔜 |
 | Emergency unlock with friction (wait, typed phrase, daily limit, 5-minute relock) | 🔜 |
 | Strict mode (no editing or unlocking during a block) | 🔜 |
@@ -67,7 +69,7 @@ It is designed to work **offline**, **without an account**, and on **low-end pho
 | Permission health check with one-tap fixes | 🔜 |
 | Brand-specific battery guides (Tecno, Infinix, Xiaomi, Samsung) | 🔜 |
 | Multi-language support (including Amharic and Afaan Oromoo) | 🔜 |
-| iOS version (Screen Time APIs) | 💭 Idea |
+| iOS version (Screen Time APIs, needs a separate native module) | 💭 Idea |
 
 ## ⚙️ How it works
 
@@ -77,7 +79,7 @@ Android does not allow one app to close another. TimeProtector works by **detect
 User opens a blocked app
         │
         ▼
-Accessibility service detects the foreground app
+Native accessibility service detects the foreground app
         │
         ▼
 Is the app on the block list AND is the time inside the block range?
@@ -98,11 +100,38 @@ At the release time the block ends and a notification says the app is available
 
 **Overnight ranges.** A block like 21:00 to 06:00 has a start later than its end, so a naive "after start and before end" check never matches. TimeProtector stores times as minutes since midnight and uses two cases:
 
-```kotlin
-fun isBlockedNow(start: Int, end: Int, now: Int): Boolean =
-    if (start <= end) now in start until end   // same day, e.g. 08:00 to 12:00
-    else now >= start || now < end             // crosses midnight, e.g. 21:00 to 06:00
+```ts
+export function isBlockedNow(start: number, end: number, now: number): boolean {
+  if (start <= end) {
+    return now >= start && now < end; // same day, e.g. 08:00 to 12:00
+  }
+  return now >= start || now < end; // crosses midnight, e.g. 21:00 to 06:00
+}
 ```
+
+The same logic exists in Kotlin inside the native engine, and both versions are checked with the same test cases.
+
+## 🏗 Architecture
+
+React Native handles the screens. Blocking an app, however, needs Android system features that JavaScript cannot reach (accessibility service, overlay, alarms), and it must keep working **even when the app UI is closed and the JavaScript engine is not running**. So the project is split in two layers:
+
+```
+┌──────────────────────────────────────────────┐
+│  React Native layer (TypeScript)             │
+│  Screens, navigation, forms, stats, i18n     │
+└───────────────────┬──────────────────────────┘
+                    │  NativeBlocker bridge (native module)
+┌───────────────────▼──────────────────────────┐
+│  Native Android layer (Kotlin)               │
+│  AppWatcherService  ·  BlockOverlay          │
+│  RuleStore (on-device storage)  ·  Alarms    │
+│  BootReceiver  ·  Foreground service         │
+└──────────────────────────────────────────────┘
+```
+
+- The **native layer is the source of truth** for blocking rules. It reads them from on-device storage, so blocking never depends on the JavaScript runtime.
+- The **React Native layer** reads and writes rules through the `NativeBlocker` bridge and shows the user interface.
+- Because custom native code is required, the app **cannot run in Expo Go**. It runs as a normal React Native build (or an Expo development build).
 
 ## 📸 Screenshots
 
@@ -116,15 +145,21 @@ fun isBlockedNow(start: Int, end: Int, now: Int): Boolean =
 
 | Area | Technology |
 |---|---|
-| Language | Kotlin |
-| UI | Jetpack Compose, Material 3 |
+| App framework | React Native (latest stable) |
+| Language (app) | TypeScript |
+| Navigation | React Navigation |
+| State | Zustand (or React Context for small state) |
+| UI components | React Native Paper or custom components |
+| Native bridge | Custom React Native native module (`NativeBlocker`) |
+| Language (native engine) | Kotlin |
 | Blocking engine | AccessibilityService, overlay (`TYPE_APPLICATION_OVERLAY`) |
-| Local storage | Room (rules, logs), DataStore (settings) |
-| Background work | Foreground service, AlarmManager (exact alarms), WorkManager |
-| Optional protection | Device Admin (uninstall friction) |
-| Testing | JUnit (unit tests), real-device testing |
+| Rule storage | Native on-device storage (Room or SharedPreferences) read through the bridge |
+| App settings | MMKV or AsyncStorage |
+| Background work | Foreground service, AlarmManager (exact alarms), boot receiver |
+| Notifications | Native notifications, or Notifee |
+| Testing | Jest (TypeScript), JUnit (Kotlin), real-device testing |
 | Crash reports (later) | Firebase Crashlytics |
-| Min / target SDK | 26 / latest stable |
+| Min SDK | 26 (Android 8.0) |
 
 No backend is required for the first versions. Everything runs on the device.
 
@@ -132,9 +167,11 @@ No backend is required for the first versions. Everything runs on the device.
 
 ### Requirements
 
-- [Android Studio](https://developer.android.com/studio) (latest stable)
-- JDK 17 (bundled with recent Android Studio)
+- [Node.js](https://nodejs.org/) (LTS) and npm or yarn
+- JDK 17
+- [Android Studio](https://developer.android.com/studio) with the Android SDK, and the `ANDROID_HOME` environment variable set
 - A **real Android phone** (Android 8.0 or newer) with Developer Options and USB debugging enabled. Emulators behave differently for accessibility services and background limits.
+- Follow the official [React Native environment setup](https://reactnative.dev/docs/set-up-your-development-environment) for your operating system.
 
 ### Run the project
 
@@ -143,8 +180,17 @@ No backend is required for the first versions. Everything runs on the device.
 git clone https://github.com/<your-username>/TimeProtector.git
 cd TimeProtector
 
-# 2. Open the folder in Android Studio and let Gradle sync
-# 3. Connect your phone and press Run (▶)
+# 2. Install dependencies
+npm install
+
+# 3. Check that your phone is detected
+adb devices
+
+# 4. Start Metro (the JavaScript bundler)
+npm start
+
+# 5. In a second terminal, build and install on the phone
+npm run android
 ```
 
 ### First-time setup on the phone
@@ -176,29 +222,38 @@ TimeProtector asks only for what the blocker needs.
 
 ```
 TimeProtector/
-├── app/src/main/
-│   ├── java/com/example/timeprotector/
-│   │   ├── service/        # AppWatcherService (accessibility), foreground service
-│   │   ├── overlay/        # BlockOverlay (message card)
-│   │   ├── rules/          # TimeRules, block logic, release scheduling
-│   │   ├── data/           # Room database, DAOs, repositories
-│   │   ├── ui/             # Compose screens and theme
-│   │   └── MainActivity.kt
-│   ├── res/xml/            # accessibility_service_config.xml
-│   └── AndroidManifest.xml
-├── docs/                   # diagrams and design notes
+├── src/                          # React Native app (TypeScript)
+│   ├── screens/                  # Welcome, Permissions, Dashboard, AppPicker, RuleSetup, ...
+│   ├── components/               # Reusable UI pieces
+│   ├── navigation/               # React Navigation setup
+│   ├── store/                    # Zustand stores
+│   ├── native/NativeBlocker.ts   # TypeScript wrapper around the native module
+│   ├── utils/timeRules.ts        # Time-range logic (overnight support)
+│   └── i18n/                     # Translations
+├── android/app/src/main/java/com/timeprotector/blocker/
+│   ├── AppWatcherService.kt      # Accessibility service (detects the foreground app)
+│   ├── BlockOverlay.kt           # Message card shown over the home screen
+│   ├── BlockerModule.kt          # React Native native module (the bridge)
+│   ├── BlockerPackage.kt         # Registers the module
+│   ├── RuleStore.kt              # On-device rule storage
+│   ├── TimeRules.kt              # Time-range logic in Kotlin
+│   └── BootReceiver.kt           # Re-arms blocks after a restart
+├── android/app/src/main/res/xml/ # accessibility_service_config.xml
+├── __tests__/                    # Jest tests
+├── docs/                         # Diagrams and design notes
 └── README.md
 ```
 
 ## 🗺 Roadmap
 
-- [ ] **Milestone 1: Proof of concept.** Log the foreground app, block one hard-coded app, show the overlay message, add the time check with overnight support.
-- [ ] **Milestone 2: Rules and storage.** Save rules (app, start, end, days, reason) in Room and read them from the database.
+- [ ] **Milestone 0: Setup.** React Native project with TypeScript, Git repository, first run on a real phone.
+- [ ] **Milestone 1: Native proof of concept.** Kotlin accessibility service that logs the foreground app, blocks one hard-coded app, shows the overlay message, and checks the time range with overnight support. Test it before building any screens.
+- [ ] **Milestone 2: The bridge.** `NativeBlocker` native module so React Native can save, read and delete rules, and check permission status.
 - [ ] **Milestone 3: Core screens.** Permissions setup, app picker, rule setup, dashboard.
 - [ ] **Milestone 4: Reliability.** Emergency unlock, release notification, survive reboot, strict mode.
 - [ ] **Milestone 5: Hardening and polish.** Battery and brand fixes, stats, themes, languages, permission health check.
 - [ ] **Milestone 6: Launch.** Closed testing, privacy policy, Google Play release.
-- [ ] **Later:** iOS version, website-blocking browser extension, optional cloud backup.
+- [ ] **Later:** iOS version (separate native module using Apple's Screen Time APIs), website-blocking browser extension, optional cloud backup.
 
 ## 🛡 Privacy
 
@@ -212,6 +267,8 @@ A full privacy policy will be published before the Play Store release.
 ## ⚠️ Known limitations
 
 - Android does not allow one app to force-close or force-open another app. TimeProtector covers the app and sends you home, then notifies you when it is available. It cannot reopen the app by itself.
+- The blocking engine must be written as native Kotlin code. React Native alone cannot detect other apps or draw over them.
+- The app does not run in Expo Go because it uses custom native code.
 - Some phone brands aggressively stop background apps. Follow the in-app battery guide for your brand.
 - A determined user can bypass any blocker (for example by disabling the accessibility service). TimeProtector aims for **friction**, not a jail, and warns when a permission is turned off.
 - Google Play has specific rules for accessibility services. The app includes a clear consent screen explaining why it is needed.
@@ -219,13 +276,19 @@ A full privacy policy will be published before the Play Store release.
 
 ## 🧪 Testing
 
-Run the unit tests (including the overnight time-range cases):
+Run the TypeScript tests (including the overnight time-range cases):
 
 ```bash
-./gradlew test
+npm test
 ```
 
-Key cases for a 21:00 to 06:00 block:
+Run the Kotlin unit tests:
+
+```bash
+cd android && ./gradlew test
+```
+
+Key cases for a 21:00 to 06:00 block (used in both test suites):
 
 | Time | Expected |
 |---|---|
@@ -236,7 +299,7 @@ Key cases for a 21:00 to 06:00 block:
 | 06:00 | Not blocked (released exactly on time) |
 | 07:00 | Not blocked |
 
-Always test blocking behavior on a **real device**, ideally from more than one brand.
+Always test blocking behavior on a **real device**, ideally from more than one brand, and test with the app UI closed.
 
 ## 🤝 Contributing
 
