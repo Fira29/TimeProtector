@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">TimeProtector</string>
+    <string name="accessibility_service_description">TimeProtector checks only the foreground app package name to send you to the home screen during your scheduled block times. It never reads screen content, passwords, or messages.</string>
+    <string name="device_admin_description">Optional protection that adds friction before TimeProtector can be uninstalled.</string>
+
+    <string name="notification_channel_service">Protection Service</string>
+    <string name="notification_channel_service_desc">Keeps TimeProtector active in the background.</string>
+    <string name="notification_channel_release">Block Release &amp; Alerts</string>
+    <string name="notification_channel_release_desc">Notifies you when a blocked app is available again.</string>
+
+    <string name="fg_notification_title">TimeProtector is active</string>
+    <string name="fg_notification_text_count">Protecting your focus (%1$d active rules)</string>
+    <string name="release_notification_title">%1$s is available again</string>
+    <string name="release_notification_text">Your scheduled block has ended. Use it intentionally.</string>
+    <string name="relock_notification_title">%1$s is blocked again</string>
+    <string name="relock_notification_text">Your 5-minute emergency unlock has ended.</string>
+
+    <string name="overlay_blocked_until">%1$s is blocked until %2$s</string>
+    <string name="overlay_you_said">You said: \"%1$s\"</string>
+    <string name="overlay_default_reason">Stay focused on what matters to you.</string>
+    <string name="overlay_ok">Back to Home</string>
+    <string name="overlay_emergency_unlock">Emergency unlock</string>
+</resources>
